@@ -1,0 +1,7 @@
+elm-stuff/
+elm.js
+result
+result-*
+.direnv/
+.DS_Store
+._*
