@@ -1,6 +1,6 @@
 module CalcTest exposing (suite)
 
-import Calc exposing (Calc, Error(..), Instruction(..), Name, Operator(..))
+import Calc exposing (Calc, Error(..), Expr(..), Instruction(..), Name, Operator(..), Value)
 import Dict exposing (Dict)
 import Expect exposing (Expectation)
 import Fuzz exposing (Fuzzer)
@@ -9,7 +9,7 @@ import Test exposing (Test, describe, fuzz, fuzz2, test)
 
 suite : Test
 suite =
-    describe "Calc" [ examples, errors, names, properties ]
+    describe "Calc" [ examples, errors, names, formulas, properties ]
 
 
 
@@ -21,14 +21,24 @@ run instructions =
     Calc.run instructions Calc.empty
 
 
+stackOf : (Value -> a) -> List Instruction -> Result Error (List a)
+stackOf part =
+    run >> Result.map (Calc.stack >> List.map part)
+
+
+variablesOf : (Value -> a) -> List Instruction -> Result Error (Dict String a)
+variablesOf part =
+    run >> Result.map (Calc.variables >> List.map (Tuple.mapBoth Calc.nameToString part) >> Dict.fromList)
+
+
 stack : List Instruction -> Result Error (List Float)
 stack =
-    run >> Result.map Calc.stack
+    stackOf .number
 
 
 variables : List Instruction -> Result Error (Dict String Float)
 variables =
-    run >> Result.map (Calc.variables >> List.map (Tuple.mapFirst Calc.nameToString) >> Dict.fromList)
+    variablesOf .number
 
 
 {-| Test programs only use valid names.
@@ -56,6 +66,11 @@ recall =
 forget : String -> Instruction
 forget =
     name >> Forget
+
+
+var : String -> Expr
+var =
+    name >> Variable
 
 
 gives : List Float -> List Instruction -> Test
@@ -147,6 +162,75 @@ names =
 
 
 
+-- FORMULAS
+
+
+formulas : Test
+formulas =
+    let
+        makes expected instructions =
+            test (Debug.toString instructions) <|
+                \_ -> stackOf .expr instructions |> Expect.equal (Ok expected)
+
+        defines key expected instructions =
+            test (key ++ " from " ++ Debug.toString instructions) <|
+                \_ -> variablesOf .expr instructions |> Result.map (Dict.get key) |> Expect.equal (Ok (Just expected))
+
+        x5 =
+            [ Push 5, store "x" ]
+
+        y =
+            x5 ++ [ recall "x", Push 2, Binary Multiply, store "y" ]
+    in
+    describe "formulas"
+        [ makes [ Number 5 ] [ Push 5 ]
+        , makes [ Neg (Number 5) ] [ Push 5, Negate ]
+        , makes [ Apply Subtract (Number 5) (Number 2) ] [ Push 5, Push 2, Binary Subtract ]
+        , makes [ Number 5, Number 2 ] [ Push 5, Push 2, Swap ]
+        , makes [ var "x" ] (x5 ++ [ recall "x" ])
+        , defines "y" (Apply Multiply (var "x") (Number 2)) y
+        , describe "a variable that changes is replaced by its old value"
+            [ makes [ Number 5 ] (x5 ++ [ recall "x", Push 6, store "x" ])
+            , makes [ Number 5 ] (x5 ++ [ recall "x", forget "x" ])
+            , defines "y" (Apply Multiply (Number 5) (Number 2)) (y ++ [ Push 6, store "x" ])
+            , defines "x" (Apply Add (Number 5) (Number 1)) (x5 ++ [ recall "x", Push 1, Binary Add, store "x" ])
+            ]
+        ]
+
+
+evaluate : Dict String Float -> Expr -> Maybe Float
+evaluate env expr =
+    case expr of
+        Number value ->
+            Just value
+
+        Variable n ->
+            Dict.get (Calc.nameToString n) env
+
+        Neg inner ->
+            Maybe.map negate (evaluate env inner)
+
+        Apply operator a b ->
+            Maybe.map2 (operate operator) (evaluate env a) (evaluate env b)
+
+
+operate : Operator -> Float -> Float -> Float
+operate operator =
+    case operator of
+        Add ->
+            (+)
+
+        Subtract ->
+            (-)
+
+        Multiply ->
+            (*)
+
+        Divide ->
+            (/)
+
+
+
 -- PROPERTIES
 
 
@@ -194,6 +278,19 @@ properties =
             \p x ->
                 variables (p ++ [ Push x, store "x", forget "x" ])
                     |> Expect.equal (variables p |> Result.map (Dict.remove "x"))
+        , fuzz program "no formula goes stale: each works out to its value with the variables as they are" <|
+            \p ->
+                case ( run p, variables p ) of
+                    ( Ok calc, Ok env ) ->
+                        let
+                            values =
+                                Calc.stack calc ++ List.map Tuple.second (Calc.variables calc)
+                        in
+                        List.map (.expr >> evaluate env) values
+                            |> Expect.equal (List.map (.number >> Just) values)
+
+                    _ ->
+                        Expect.pass
         , fuzz2 program Fuzz.niceFloat "pushing then storing leaves the stack alone" <|
             \p x -> sameStack p [ Push x, store "x" ] []
         , fuzz2 program Fuzz.niceFloat "recalling gives back what was stored" <|

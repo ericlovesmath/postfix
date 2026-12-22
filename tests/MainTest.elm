@@ -30,7 +30,7 @@ calc =
 
 stack : List Msg -> List Float
 stack =
-    calc >> Calc.stack
+    calc >> Calc.stack >> List.map .number
 
 
 entry : List Msg -> Maybe String
@@ -40,7 +40,7 @@ entry =
 
 stored : List Msg -> List ( String, Float )
 stored =
-    calc >> Calc.variables >> List.map (Tuple.mapFirst Calc.nameToString)
+    calc >> Calc.variables >> List.map (Tuple.mapBoth Calc.nameToString .number)
 
 
 digit : Int -> Msg
