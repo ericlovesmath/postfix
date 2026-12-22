@@ -10,4 +10,5 @@ nix develop
 make test
 make format
 make build
+make serve   # build, then serve on http://localhost:8765
 ```
