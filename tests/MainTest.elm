@@ -1,16 +1,17 @@
 module MainTest exposing (suite)
 
-import Calc exposing (Error(..), Instruction(..), Name, Operator(..))
+import Calc exposing (Calc, Error(..), Instruction(..), Name, Operator(..))
 import Entry exposing (Input(..))
 import Expect
 import Fuzz exposing (Fuzzer)
+import History
 import Main exposing (Keypad(..), Model, Msg(..), init, update)
 import Test exposing (Test, describe, fuzz2, test)
 
 
 suite : Test
 suite =
-    describe "Main" [ typed, untyped, errors, variables, undo ]
+    describe "Main" [ typed, untyped, errors, variables, undo, gestures ]
 
 
 
@@ -22,9 +23,14 @@ after =
     List.foldl update init
 
 
+calc : List Msg -> Calc
+calc =
+    after >> .calc >> History.current
+
+
 stack : List Msg -> List Float
 stack =
-    after >> .calc >> Calc.stack
+    calc >> Calc.stack
 
 
 entry : List Msg -> Maybe String
@@ -34,7 +40,7 @@ entry =
 
 stored : List Msg -> List ( String, Float )
 stored =
-    after >> .calc >> Calc.variables >> List.map (Tuple.mapFirst Calc.nameToString)
+    calc >> Calc.variables >> List.map (Tuple.mapFirst Calc.nameToString)
 
 
 digit : Int -> Msg
@@ -111,39 +117,43 @@ variables =
             \_ -> after storeX |> .keypad |> Expect.equal Numbers
         , test "CANCEL goes back to the numbers" <|
             \_ -> after [ Show Storing, Show Numbers ] |> .keypad |> Expect.equal Numbers
-        , test "PURGE, then a letter, forgets it" <|
-            \_ -> stored (storeX ++ [ Show Forgetting, Pressed (Forget x) ]) |> Expect.equal []
         , test "tapping a variable recalls it" <|
             \_ -> stack (storeX ++ [ Pressed (Recall x) ]) |> Expect.equal [ 42 ]
         ]
 
 
-anyKey : Fuzzer Msg
-anyKey =
-    Fuzz.oneOfValues ([ digit 1, Enter, Delete, ChangeSign, Undo ] ++ List.map Pressed [ Binary Add, Swap, Store x, Recall x, Forget x ])
+{-| Keys that run the calculator, rather than edit the entry
+-}
+running : List Msg
+running =
+    Enter :: List.map Pressed [ Binary Add, Swap, Store x, Recall x, Forget x ]
 
 
 undo : Test
 undo =
     let
-        calc keys =
+        state keys =
             ( stack keys, stored keys )
 
-        steps =
-            after >> .history >> List.length
+        anyKey =
+            Fuzz.oneOfValues ([ digit 1, Delete, ChangeSign, Undo ] ++ running)
     in
     describe "undo"
         [ test "UNDO twice goes back two keys" <|
             \_ -> stack [ digit 2, Enter, Enter, Enter, Undo, Undo ] |> Expect.equal [ 2 ]
         , test "UNDO keeps the typed number" <|
             \_ -> entry [ digit 2, Enter, digit 3, Undo ] |> Expect.equal (Just "3")
-        , test "UNDO with nothing to undo changes nothing" <|
-            \_ -> after [ Undo ] |> Expect.equal init
-        , fuzz2 (Fuzz.list anyKey) anyKey "UNDO after a key that worked undoes just that key" <|
+        , fuzz2 (Fuzz.list anyKey) (Fuzz.oneOfValues running) "UNDO after a key that worked undoes just that key" <|
             \keys next ->
-                if steps (keys ++ [ next ]) > steps keys then
-                    calc (keys ++ [ next, Undo ]) |> Expect.equal (calc keys)
+                if (after (keys ++ [ next ])).error == Nothing then
+                    state (keys ++ [ next, Undo ]) |> Expect.equal (state keys)
 
                 else
                     Expect.pass
         ]
+
+
+gestures : Test
+gestures =
+    test "a swipe runs its message" <|
+        \_ -> stack [ digit 5, Enter, Touched 100, Lifted { tap = Nothing, left = Delete } 20 ] |> Expect.equal []

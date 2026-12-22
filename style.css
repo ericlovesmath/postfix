@@ -8,6 +8,7 @@
   --operation: #d1d1d6;
   --gap: 0.375rem;
   color-scheme: light dark;
+  overscroll-behavior: none;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -28,6 +29,7 @@ body {
   color: var(--fg);
   font-family: system-ui, sans-serif;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -73,6 +75,14 @@ ol {
   display: flex;
   flex-direction: column-reverse;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* sideways drags are swipes, not scrolls */
+aside,
+ol,
+output {
+  touch-action: pan-y;
 }
 
 aside {

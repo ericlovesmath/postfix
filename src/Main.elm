@@ -4,9 +4,10 @@ import Browser
 import Calc exposing (Calc, Instruction(..), Name, Operator(..))
 import Entry exposing (Entry, Input(..))
 import Format
-import Html exposing (Html, aside, button, div, hr, li, main_, ol, output, p, section, text)
-import Html.Attributes exposing (class)
-import Html.Events exposing (onClick)
+import Gesture exposing (Gesture)
+import History exposing (History)
+import Html exposing (Attribute, Html, aside, button, div, hr, li, main_, ol, output, p, section, text)
+import Key
 
 
 main : Program () Model Msg
@@ -19,25 +20,24 @@ main =
 
 
 type alias Model =
-    { calc : Calc
-    , history : List Calc
+    { calc : History Calc
     , entry : Maybe Entry
     , error : Maybe Calc.Error
     , keypad : Keypad
+    , touch : Maybe Float
     }
 
 
-{-| After STO or PURGE, the keypad shows letters to pick the variable.
+{-| After STO, the keypad shows letters to pick the variable.
 -}
 type Keypad
     = Numbers
     | Storing
-    | Forgetting
 
 
 init : Model
 init =
-    { calc = Calc.empty, history = [], entry = Nothing, error = Nothing, keypad = Numbers }
+    { calc = History.init Calc.empty, entry = Nothing, error = Nothing, keypad = Numbers, touch = Nothing }
 
 
 
@@ -52,6 +52,8 @@ type Msg
     | Pressed Instruction
     | Show Keypad
     | Undo
+    | Touched Float
+    | Lifted (Gesture Msg) Float
 
 
 update : Msg -> Model -> Model
@@ -85,7 +87,18 @@ update msg model =
             { model | keypad = keypad }
 
         ( Undo, _ ) ->
-            undo model
+            { model | calc = History.undo model.calc, error = Nothing }
+
+        ( Touched x, _ ) ->
+            { model | touch = Just x }
+
+        ( Lifted gesture x, _ ) ->
+            case Maybe.andThen (\start -> Gesture.decide gesture start x) model.touch of
+                Just next ->
+                    update next { model | touch = Nothing }
+
+                Nothing ->
+                    { model | touch = Nothing }
 
 
 edit : Maybe Entry -> Model -> Model
@@ -95,22 +108,12 @@ edit entry model =
 
 run : List Instruction -> Model -> Model
 run instructions model =
-    case Calc.run (pending model.entry ++ instructions) model.calc of
+    case Calc.run (pending model.entry ++ instructions) (History.current model.calc) of
         Ok calc ->
-            { model | calc = calc, history = model.calc :: model.history, entry = Nothing, error = Nothing }
+            { model | calc = History.push calc model.calc, entry = Nothing, error = Nothing }
 
         Err error ->
             { model | error = Just error }
-
-
-undo : Model -> Model
-undo model =
-    case model.history of
-        previous :: older ->
-            { model | calc = previous, history = older, error = Nothing }
-
-        [] ->
-            model
 
 
 pending : Maybe Entry -> List Instruction
@@ -124,10 +127,14 @@ pending =
 
 view : Model -> Html Msg
 view model =
+    let
+        calc =
+            History.current model.calc
+    in
     main_ []
-        [ section [] [ variables (Calc.variables model.calc), stack (Calc.stack model.calc) ]
+        [ section [] [ variables (Calc.variables calc), stack (Calc.stack calc) ]
         , hr [] []
-        , output [] [ maybeText Entry.toString model.entry ]
+        , output (swipe deleting) [ maybeText Entry.toString model.entry ]
         , p [] [ maybeText Calc.errorToString model.error ]
         , div [] (List.map (div []) (keys model.keypad))
         ]
@@ -138,7 +145,7 @@ maybeText show value =
     text (value |> Maybe.map show |> Maybe.withDefault "")
 
 
-{-| Tap a variable to recall it.
+{-| Tap a variable to recall it, swipe it left to forget it.
 -}
 variables : List ( Name, Float ) -> Html Msg
 variables =
@@ -147,14 +154,27 @@ variables =
 
 variable : ( Name, Float ) -> Html Msg
 variable ( name, value ) =
-    key Number (Calc.nameToString name ++ " = " ++ Format.number value) (Pressed (Recall name))
+    button (swipe { tap = Just (Pressed (Recall name)), left = Pressed (Forget name) })
+        [ text (Calc.nameToString name ++ " = " ++ Format.number value) ]
 
 
 {-| Top of the stack first; the stylesheet lays it out bottom-up, just above the entry.
 -}
 stack : List Float -> Html Msg
 stack =
-    List.map (\value -> li [] [ text (Format.number value) ]) >> ol []
+    List.map (\value -> li [] [ text (Format.number value) ]) >> ol (swipe deleting)
+
+
+{-| Swiping the stack or the entry left is DEL.
+-}
+deleting : Gesture Msg
+deleting =
+    { tap = Nothing, left = Delete }
+
+
+swipe : Gesture Msg -> List (Attribute Msg)
+swipe gesture =
+    Gesture.events Touched (Lifted gesture)
 
 
 {-| The keypad, row by row.
@@ -166,67 +186,31 @@ keys keypad =
             numbers
 
         Storing ->
-            letters Store
-
-        Forgetting ->
-            letters Forget
+            letters
 
 
 numbers : List (List (Html Msg))
 numbers =
     let
         digit n =
-            key Number (String.fromInt n) (Typed (Digit n))
+            Key.number (String.fromInt n) (Typed (Digit n))
 
         operator label op =
-            key Operation label (Pressed (Binary op))
-
-        command =
-            key Command
+            Key.operation label (Pressed (Binary op))
     in
-    [ [ command "STO" (Show Storing), command "PURGE" (Show Forgetting), command "CLR" (Pressed Clear), command "SWAP" (Pressed Swap) ]
+    [ [ Key.command "STO" (Show Storing), Key.command "UNDO" Undo, Key.command "CLR" (Pressed Clear), Key.command "SWAP" (Pressed Swap) ]
     , [ digit 7, digit 8, digit 9, operator "÷" Divide ]
     , [ digit 4, digit 5, digit 6, operator "×" Multiply ]
     , [ digit 1, digit 2, digit 3, operator "−" Subtract ]
-    , [ digit 0, key Number "." (Typed Point), key Number "±" ChangeSign, operator "+" Add ]
-    , [ command "DEL" Delete, command "UNDO" Undo, key Operation "ENTER" Enter ]
+    , [ digit 0, Key.number "." (Typed Point), Key.number "±" ChangeSign, operator "+" Add ]
+    , [ Key.command "DEL" Delete, Key.operation "ENTER" Enter ]
     ]
 
 
-letters : (Name -> Instruction) -> List (List (Html Msg))
-letters instruction =
+letters : List (List (Html Msg))
+letters =
     let
         letter name =
-            key Number (Calc.nameToString name) (Pressed (instruction name))
+            Key.number (Calc.nameToString name) (Pressed (Store name))
     in
-    [ List.map letter Calc.letters ++ [ key Command "CANCEL" (Show Numbers) ] ]
-
-
-
--- KEYS
-
-
-{-| CSS Role
--}
-type Role
-    = Number
-    | Operation
-    | Command
-
-
-key : Role -> String -> Msg -> Html Msg
-key role label msg =
-    button [ class (roleToString role), onClick msg ] [ text label ]
-
-
-roleToString : Role -> String
-roleToString role =
-    case role of
-        Number ->
-            "number"
-
-        Operation ->
-            "operation"
-
-        Command ->
-            "command"
+    [ List.map letter Calc.letters ++ [ Key.command "CANCEL" (Show Numbers) ] ]
