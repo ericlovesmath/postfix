@@ -1,10 +1,10 @@
-module Main exposing (main)
+module Main exposing (Keypad(..), Model, Msg(..), init, main, update)
 
 import Browser
-import Calc exposing (Calc, Instruction(..), Operator(..))
+import Calc exposing (Calc, Instruction(..), Name, Operator(..))
 import Entry exposing (Entry, Input(..))
 import Format
-import Html exposing (Html, button, div, hr, main_, output, p, section, text)
+import Html exposing (Html, aside, button, div, hr, li, main_, ol, output, p, section, text)
 import Html.Events exposing (onClick)
 
 
@@ -21,12 +21,21 @@ type alias Model =
     { calc : Calc
     , entry : Maybe Entry
     , error : Maybe Calc.Error
+    , keypad : Keypad
     }
+
+
+{-| After STO or PURGE, the keypad shows letters to pick the variable.
+-}
+type Keypad
+    = Numbers
+    | Storing
+    | Forgetting
 
 
 init : Model
 init =
-    { calc = Calc.empty, entry = Nothing, error = Nothing }
+    { calc = Calc.empty, entry = Nothing, error = Nothing, keypad = Numbers }
 
 
 
@@ -39,6 +48,7 @@ type Msg
     | ChangeSign
     | Enter
     | Pressed Instruction
+    | Show Keypad
 
 
 update : Msg -> Model -> Model
@@ -66,7 +76,10 @@ update msg model =
             run [ Dup ] model
 
         ( Pressed instruction, _ ) ->
-            run [ instruction ] model
+            run [ instruction ] { model | keypad = Numbers }
+
+        ( Show keypad, _ ) ->
+            { model | keypad = keypad }
 
 
 edit : Maybe Entry -> Model -> Model
@@ -85,13 +98,8 @@ run instructions model =
 
 
 pending : Maybe Entry -> List Instruction
-pending entry =
-    case entry of
-        Just number ->
-            [ Push (Entry.toFloat number) ]
-
-        Nothing ->
-            []
+pending =
+    Maybe.map (Entry.toFloat >> Push >> List.singleton) >> Maybe.withDefault []
 
 
 
@@ -101,11 +109,11 @@ pending entry =
 view : Model -> Html Msg
 view model =
     main_ []
-        [ section [] (stack model)
+        [ section [] [ variables (Calc.variables model.calc), stack (Calc.stack model.calc) ]
         , hr [] []
         , output [] [ maybeText Entry.toString model.entry ]
         , p [] [ maybeText Calc.errorToString model.error ]
-        , div [] (List.map (div []) keys)
+        , div [] (List.map (div []) (keys model.keypad))
         ]
 
 
@@ -114,22 +122,46 @@ maybeText show value =
     text (value |> Maybe.map show |> Maybe.withDefault "")
 
 
+{-| Tap a variable to recall it.
+-}
+variables : List ( Name, Float ) -> Html Msg
+variables =
+    List.map variable >> aside []
+
+
+variable : ( Name, Float ) -> Html Msg
+variable ( name, value ) =
+    key (Calc.nameToString name ++ " = " ++ Format.number value) (Pressed (Recall name))
+
+
 {-| Top of the stack first; the stylesheet lays it out bottom-up, just above the entry.
 -}
-stack : Model -> List (Html Msg)
-stack model =
-    case ( Calc.stack model.calc, model.entry ) of
-        ( [], Nothing ) ->
-            [ p [] [ text "type a number, then ENTER" ] ]
+stack : List Float -> Html Msg
+stack values =
+    if List.isEmpty values then
+        p [] [ text "type a number, then ENTER" ]
 
-        ( values, _ ) ->
-            List.map (\value -> div [] [ text (Format.number value) ]) values
+    else
+        ol [] (List.map (\value -> li [] [ text (Format.number value) ]) values)
 
 
 {-| The keypad, row by row.
 -}
-keys : List (List (Html Msg))
-keys =
+keys : Keypad -> List (List (Html Msg))
+keys keypad =
+    case keypad of
+        Numbers ->
+            numbers
+
+        Storing ->
+            letters Store
+
+        Forgetting ->
+            letters Forget
+
+
+numbers : List (List (Html Msg))
+numbers =
     let
         digit n =
             key (String.fromInt n) (Typed (Digit n))
@@ -137,12 +169,22 @@ keys =
         operator label op =
             key label (Pressed (Binary op))
     in
-    [ [ key "CLR" (Pressed Clear), key "SWAP" (Pressed Swap), key "±" ChangeSign, operator "÷" Divide ]
-    , [ digit 7, digit 8, digit 9, operator "×" Multiply ]
-    , [ digit 4, digit 5, digit 6, operator "−" Subtract ]
-    , [ digit 1, digit 2, digit 3, operator "+" Add ]
-    , [ digit 0, key "." (Typed Point), key "DEL" Delete, key "ENTER" Enter ]
+    [ [ key "STO" (Show Storing), key "PURGE" (Show Forgetting), key "CLR" (Pressed Clear), key "SWAP" (Pressed Swap) ]
+    , [ digit 7, digit 8, digit 9, operator "÷" Divide ]
+    , [ digit 4, digit 5, digit 6, operator "×" Multiply ]
+    , [ digit 1, digit 2, digit 3, operator "−" Subtract ]
+    , [ digit 0, key "." (Typed Point), key "±" ChangeSign, operator "+" Add ]
+    , [ key "DEL" Delete, key "ENTER" Enter ]
     ]
+
+
+letters : (Name -> Instruction) -> List (List (Html Msg))
+letters instruction =
+    let
+        letter name =
+            key (Calc.nameToString name) (Pressed (instruction name))
+    in
+    [ List.map letter Calc.letters ++ [ key "CANCEL" (Show Numbers) ] ]
 
 
 key : String -> Msg -> Html Msg

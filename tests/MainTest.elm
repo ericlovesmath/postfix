@@ -1,0 +1,117 @@
+module MainTest exposing (suite)
+
+import Calc exposing (Error(..), Instruction(..), Name, Operator(..))
+import Entry exposing (Input(..))
+import Expect
+import Main exposing (Keypad(..), Model, Msg(..), init, update)
+import Test exposing (Test, describe, test)
+
+
+suite : Test
+suite =
+    describe "Main" [ typed, untyped, errors, variables ]
+
+
+
+-- HELPERS
+
+
+after : List Msg -> Model
+after =
+    List.foldl update init
+
+
+stack : List Msg -> List Float
+stack =
+    after >> .calc >> Calc.stack
+
+
+entry : List Msg -> Maybe String
+entry =
+    after >> .entry >> Maybe.map Entry.toString
+
+
+stored : List Msg -> List ( String, Float )
+stored =
+    after >> .calc >> Calc.variables >> List.map (Tuple.mapFirst Calc.nameToString)
+
+
+digit : Int -> Msg
+digit =
+    Digit >> Typed
+
+
+x : Name
+x =
+    case Calc.name "x" of
+        Just name ->
+            name
+
+        Nothing ->
+            Debug.todo "x is a name"
+
+
+
+-- TESTS
+
+
+typed : Test
+typed =
+    describe "with a number typed"
+        [ test "ENTER pushes it" <|
+            \_ -> stack [ digit 4, digit 2, Enter ] |> Expect.equal [ 42 ]
+        , test "ENTER clears the entry" <|
+            \_ -> entry [ digit 4, Enter ] |> Expect.equal Nothing
+        , test "DEL deletes the last digit" <|
+            \_ -> entry [ digit 4, digit 2, Delete ] |> Expect.equal (Just "4")
+        , test "± negates it" <|
+            \_ -> entry [ digit 5, ChangeSign ] |> Expect.equal (Just "-5")
+        , test "an operator pushes it first" <|
+            \_ -> stack [ digit 5, Enter, digit 3, Pressed (Binary Subtract) ] |> Expect.equal [ 2 ]
+        ]
+
+
+untyped : Test
+untyped =
+    describe "with nothing typed"
+        [ test "ENTER duplicates" <|
+            \_ -> stack [ digit 5, Enter, Enter ] |> Expect.equal [ 5, 5 ]
+        , test "DEL drops" <|
+            \_ -> stack [ digit 5, Enter, digit 6, Enter, Delete ] |> Expect.equal [ 5 ]
+        , test "± negates" <|
+            \_ -> stack [ digit 5, Enter, ChangeSign ] |> Expect.equal [ -5 ]
+        ]
+
+
+errors : Test
+errors =
+    describe "errors"
+        [ test "a failing key shows the error" <|
+            \_ -> after [ Pressed Swap ] |> .error |> Expect.equal (Just (StackUnderflow { needed = 2, had = 0 }))
+        , test "a failing key keeps the typed number" <|
+            \_ -> entry [ digit 5, Pressed Swap ] |> Expect.equal (Just "5")
+        , test "typing clears the error" <|
+            \_ -> after [ Pressed Swap, digit 1 ] |> .error |> Expect.equal Nothing
+        ]
+
+
+variables : Test
+variables =
+    let
+        storeX =
+            [ digit 4, digit 2, Show Storing, Pressed (Store x) ]
+    in
+    describe "variables"
+        [ test "STO, then a letter, stores the typed number" <|
+            \_ -> stored storeX |> Expect.equal [ ( "x", 42 ) ]
+        , test "storing takes the number off the stack" <|
+            \_ -> stack storeX |> Expect.equal []
+        , test "a letter goes back to the numbers" <|
+            \_ -> after storeX |> .keypad |> Expect.equal Numbers
+        , test "CANCEL goes back to the numbers" <|
+            \_ -> after [ Show Storing, Show Numbers ] |> .keypad |> Expect.equal Numbers
+        , test "PURGE, then a letter, forgets it" <|
+            \_ -> stored (storeX ++ [ Show Forgetting, Pressed (Forget x) ]) |> Expect.equal []
+        , test "tapping a variable recalls it" <|
+            \_ -> stack (storeX ++ [ Pressed (Recall x) ]) |> Expect.equal [ 42 ]
+        ]
