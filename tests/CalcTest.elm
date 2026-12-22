@@ -1,6 +1,6 @@
 module CalcTest exposing (suite)
 
-import Calc exposing (Calc, Error(..), Instruction(..), Operator(..))
+import Calc exposing (Calc, Error(..), Instruction(..), Name, Operator(..))
 import Dict exposing (Dict)
 import Expect exposing (Expectation)
 import Fuzz exposing (Fuzzer)
@@ -9,7 +9,7 @@ import Test exposing (Test, describe, fuzz, fuzz2, test)
 
 suite : Test
 suite =
-    describe "Calc" [ examples, errors, properties ]
+    describe "Calc" [ examples, errors, names, properties ]
 
 
 
@@ -17,8 +17,8 @@ suite =
 
 
 run : List Instruction -> Result Error Calc
-run =
-    List.foldl (Calc.step >> Result.andThen) (Ok Calc.empty)
+run instructions =
+    Calc.run instructions Calc.empty
 
 
 stack : List Instruction -> Result Error (List Float)
@@ -28,7 +28,29 @@ stack =
 
 variables : List Instruction -> Result Error (Dict String Float)
 variables =
-    run >> Result.map Calc.variables
+    run >> Result.map (Calc.variables >> List.map (Tuple.mapFirst Calc.nameToString) >> Dict.fromList)
+
+
+{-| Test programs only use valid names.
+-}
+name : String -> Name
+name string =
+    case Calc.name string of
+        Just valid ->
+            valid
+
+        Nothing ->
+            Debug.todo ("invalid name " ++ string)
+
+
+store : String -> Instruction
+store =
+    name >> Store
+
+
+recall : String -> Instruction
+recall =
+    name >> Recall
 
 
 gives : List Float -> List Instruction -> Test
@@ -60,9 +82,9 @@ examples =
         , gives [ 1 ] [ Push 1, Push 2, Drop ]
         , gives [ 1, 2 ] [ Push 1, Push 2, Swap ]
         , gives [] [ Push 1, Push 2, Clear ]
-        , gives [ 5 ] [ Push 5, Store "x", Push 1, Clear, Recall "x" ]
-        , gives [ 25 ] [ Push 5, Store "x", Recall "x", Recall "x", Binary Multiply ]
-        , gives [ 2 ] [ Push 1, Store "x", Push 2, Store "x", Recall "x" ]
+        , gives [ 5 ] [ Push 5, store "x", Push 1, Clear, recall "x" ]
+        , gives [ 25 ] [ Push 5, store "x", recall "x", recall "x", Binary Multiply ]
+        , gives [ 2 ] [ Push 1, store "x", Push 2, store "x", recall "x" ]
         ]
 
 
@@ -74,17 +96,37 @@ errors =
         , fails (StackUnderflow { needed = 1, had = 0 }) [ Negate ]
         , fails (StackUnderflow { needed = 1, had = 0 }) [ Dup ]
         , fails (StackUnderflow { needed = 1, had = 0 }) [ Drop ]
-        , fails (StackUnderflow { needed = 1, had = 0 }) [ Store "x" ]
+        , fails (StackUnderflow { needed = 1, had = 0 }) [ store "x" ]
         , fails DivisionByZero [ Push 1, Push 0, Binary Divide ]
         , fails DivisionByZero [ Push 0, Push 0, Binary Divide ]
         , fails TooLarge [ Push 1.0e300, Push 1.0e300, Binary Multiply ]
         , fails TooLarge [ Push 1.0e300, Push 1.0e-300, Binary Divide ]
         , fails TooLarge [ Push (1 / 0) ]
         , fails TooLarge [ Push (0 / 0) ]
-        , fails UndefinedVariable [ Recall "x" ]
-        , fails InvalidName [ Push 1, Store "" ]
-        , fails InvalidName [ Push 1, Store "3x" ]
-        , fails InvalidName [ Push 1, Store "a b" ]
+        , fails UndefinedVariable [ recall "x" ]
+        ]
+
+
+
+-- NAMES
+
+
+names : Test
+names =
+    let
+        valid string =
+            test (Debug.toString string) <| \_ -> Calc.name string |> Maybe.map Calc.nameToString |> Expect.equal (Just string)
+
+        invalid string =
+            test (Debug.toString string) <| \_ -> Calc.name string |> Expect.equal Nothing
+    in
+    describe "names"
+        [ valid "x"
+        , valid "rate_2"
+        , invalid ""
+        , invalid "3x"
+        , invalid "a b"
+        , invalid "_x"
         ]
 
 
@@ -100,7 +142,7 @@ program =
         Fuzz.frequency
             [ ( 2, Fuzz.map Push Fuzz.niceFloat )
             , ( 1, Fuzz.oneOfValues [ Binary Add, Binary Subtract, Binary Multiply, Binary Divide ] )
-            , ( 1, Fuzz.oneOfValues [ Negate, Dup, Drop, Swap, Store "x", Recall "x", Store "y", Recall "y" ] )
+            , ( 1, Fuzz.oneOfValues [ Negate, Dup, Drop, Swap, store "x", recall "x", store "y", recall "y" ] )
             ]
 
 
@@ -130,10 +172,10 @@ properties =
                         Expect.pass
         , fuzz2 program Fuzz.niceFloat "x >x sets x and nothing else" <|
             \p x ->
-                variables (p ++ [ Push x, Store "x" ])
+                variables (p ++ [ Push x, store "x" ])
                     |> Expect.equal (variables p |> Result.map (Dict.insert "x" x))
         , fuzz2 program Fuzz.niceFloat "x >x leaves the stack alone" <|
-            \p x -> sameStack p [ Push x, Store "x" ] []
+            \p x -> sameStack p [ Push x, store "x" ] []
         , fuzz2 program Fuzz.niceFloat "x >v v is x" <|
-            \p x -> sameStack p [ Push x, Store "v", Recall "v" ] [ Push x ]
+            \p x -> sameStack p [ Push x, store "v", recall "v" ] [ Push x ]
         ]
