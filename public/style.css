@@ -102,6 +102,18 @@ ol {
   list-style: none;
 }
 
+/* until there's something to show, say how the gestures work */
+ol:empty::before {
+  margin: auto;
+  padding: 1rem;
+  color: var(--dim);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+  white-space: pre-line;
+  content: "Tap a variable to recall it.\ASwipe a value or variable left to remove it.";
+}
+
 /* sideways drags are swipes, not scrolls */
 section,
 output {
