@@ -1,12 +1,12 @@
 module Main exposing (Keypad(..), Model, Msg(..), init, main, update)
 
 import Browser
-import Calc exposing (Calc, Instruction(..), Name, Operator(..))
+import Calc exposing (Calc, Instruction(..), Name, Operator(..), Value)
 import Entry exposing (Entry, Input(..))
 import Format
 import Gesture exposing (Gesture)
 import History exposing (History)
-import Html exposing (Attribute, Html, aside, button, div, hr, li, main_, ol, output, p, section, text)
+import Html exposing (Attribute, Html, aside, button, div, hr, li, main_, ol, output, p, section, small, span, strong, text)
 import Key
 
 
@@ -147,22 +147,29 @@ maybeText show value =
 
 {-| Tap a variable to recall it, swipe it left to forget it.
 -}
-variables : List ( Name, Float ) -> Html Msg
+variables : List ( Name, Value ) -> Html Msg
 variables =
     List.map variable >> aside []
 
 
-variable : ( Name, Float ) -> Html Msg
+variable : ( Name, Value ) -> Html Msg
 variable ( name, value ) =
     button (swipe { tap = Just (Pressed (Recall name)), left = Pressed (Forget name) })
-        [ text (Calc.nameToString name ++ " = " ++ Format.number value) ]
+        (strong [] [ text (Calc.nameToString name ++ " =") ] :: line value)
 
 
 {-| Top of the stack first; the stylesheet lays it out bottom-up, just above the entry.
 -}
-stack : List Float -> Html Msg
+stack : List Value -> Html Msg
 stack =
-    List.map (\value -> li [] [ text (Format.number value) ]) >> ol (swipe deleting)
+    List.map (line >> li []) >> ol (swipe deleting)
+
+
+{-| A formula and its value
+-}
+line : Value -> List (Html msg)
+line value =
+    [ small [] [ text (Format.working value) ], span [] [ text (Format.number value.number) ] ]
 
 
 {-| Swiping the stack or the entry left is DEL.

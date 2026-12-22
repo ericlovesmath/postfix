@@ -2,6 +2,7 @@
   --bg: #f2f2f7;
   --fg: #1c1c1e;
   --line: #c6c6c8;
+  --dim: #6e6e73;
   --red: #d70015;
   --number: #fff;
   --command: #e6e6eb;
@@ -16,6 +17,7 @@
     --bg: #000;
     --fg: #f2f2f7;
     --line: #38383a;
+    --dim: #98989f;
     --red: #ff453a;
     --number: #2c2c2e;
     --command: #1c1c1e;
@@ -62,54 +64,82 @@ p {
   text-align: right;
 }
 
-/* display */
+/* display: variables pinned to the top, the stack growing up from the entry */
 
 section {
   flex: 1;
   display: flex;
+  flex-direction: column;
   gap: var(--gap);
   min-height: 0;
 }
 
-/* both grow up from the divider */
 aside,
 ol {
   display: flex;
-  flex-direction: column-reverse;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* sideways drags are swipes, not scrolls */
-aside,
-ol,
-output {
-  touch-action: pan-y;
-}
-
 aside {
-  gap: 0.25rem;
-  width: 35%;
-  padding-right: var(--gap);
-  border-right: 1px solid var(--line);
+  flex-direction: column;
+  max-height: 50%;
+  flex-shrink: 0;
 }
 
-aside:empty {
-  display: none;
+/* a plain rule between the variables and the stack */
+aside:not(:empty) {
+  padding-bottom: var(--gap);
+  border-bottom: 1px solid var(--line);
 }
 
+/* column-reverse keeps the top of the stack in view, just above the entry */
 ol {
   flex: 1;
+  flex-direction: column-reverse;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-ol,
+/* sideways drags are swipes, not scrolls */
+section,
 output {
-  min-height: 1.5em;
+  touch-action: pan-y;
+}
+
+/* each line: name, working, then the value in one right-hand column */
+aside button,
+li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+}
+
+aside button {
+  height: auto;
+  background: none;
+  font-size: 1rem;
+}
+
+small {
+  flex: 1;
+  color: var(--dim);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+li span,
+aside span,
+output {
   font: 1.375rem ui-monospace, monospace;
   text-align: right;
+}
+
+output {
+  min-height: 1.5em;
+  padding-inline: 0.75rem;
 }
 
 output {

@@ -1,13 +1,15 @@
 module Calc exposing
     ( Calc, empty, stack, variables
+    , Value, Expr(..)
     , Name, name, letters, nameToString
     , Instruction(..), Operator(..), run
     , Error(..), errorToString
     )
 
-{-| A tiny RPN machine with named variables.
+{-| A tiny RPN machine with named variables, where each value keeps the formula that made it.
 
 @docs Calc, empty, stack, variables
+@docs Value, Expr
 @docs Name, name, letters, nameToString
 @docs Instruction, Operator, run
 @docs Error, errorToString
@@ -22,10 +24,30 @@ import Dict exposing (Dict)
 
 
 type Calc
-    = Calc
-        { stack : List Float
-        , variables : Dict String Float
-        }
+    = Calc Internals
+
+
+type alias Internals =
+    { stack : List Value
+    , variables : Dict String Value
+    }
+
+
+{-| A number and the formula that made it
+-}
+type alias Value =
+    { number : Float
+    , expr : Expr
+    }
+
+
+{-| How a value was worked out
+-}
+type Expr
+    = Number Float
+    | Variable Name
+    | Neg Expr
+    | Apply Operator Expr Expr
 
 
 empty : Calc
@@ -33,12 +55,12 @@ empty =
     Calc { stack = [], variables = Dict.empty }
 
 
-stack : Calc -> List Float
+stack : Calc -> List Value
 stack (Calc calc) =
     calc.stack
 
 
-variables : Calc -> List ( Name, Float )
+variables : Calc -> List ( Name, Value )
 variables (Calc calc) =
     Dict.toList calc.variables |> List.map (Tuple.mapFirst Name)
 
@@ -117,27 +139,41 @@ run instructions calc =
 
 
 step : Instruction -> Calc -> Result Error Calc
-step instruction (Calc calc) =
+step instruction (Calc before) =
     let
+        calc =
+            case instruction of
+                Store var ->
+                    unbind var before
+
+                Forget var ->
+                    unbind var before
+
+                _ ->
+                    before
+
         set values =
             Ok (Calc { calc | stack = values })
 
         push values value =
-            if isNaN value || isInfinite value then
+            if isNaN value.number || isInfinite value.number then
                 Err TooLarge
 
             else
                 set (value :: values)
+
+        recalled var =
+            Dict.get (nameToString var) calc.variables
     in
     case ( instruction, calc.stack ) of
         ( Push number, values ) ->
-            push values number
+            push values (Value number (Number number))
 
         ( Binary operator, b :: a :: rest ) ->
             calculate operator a b |> Result.andThen (push rest)
 
         ( Negate, top :: rest ) ->
-            set (negate top :: rest)
+            set (Value (negate top.number) (Neg top.expr) :: rest)
 
         ( Clear, _ ) ->
             set []
@@ -151,43 +187,85 @@ step instruction (Calc calc) =
         ( Swap, b :: a :: rest ) ->
             set (a :: b :: rest)
 
-        ( Store (Name key), top :: rest ) ->
-            Ok (Calc { stack = rest, variables = Dict.insert key top calc.variables })
+        ( Store var, top :: rest ) ->
+            Ok (Calc { stack = rest, variables = Dict.insert (nameToString var) top calc.variables })
 
-        ( Recall (Name key), values ) ->
-            Dict.get key calc.variables
+        ( Recall var, values ) ->
+            recalled var
                 |> Result.fromMaybe UndefinedVariable
-                |> Result.andThen (push values)
+                |> Result.andThen (\value -> set ({ value | expr = Variable var } :: values))
 
-        ( Forget (Name key), _ ) ->
-            if Dict.member key calc.variables then
-                Ok (Calc { calc | variables = Dict.remove key calc.variables })
-
-            else
-                Err UndefinedVariable
+        ( Forget var, _ ) ->
+            recalled var
+                |> Result.fromMaybe UndefinedVariable
+                |> Result.map (\_ -> Calc { calc | variables = Dict.remove (nameToString var) calc.variables })
 
         ( _, values ) ->
             Err (StackUnderflow { needed = arity instruction, had = List.length values })
 
 
-calculate : Operator -> Float -> Float -> Result Error Float
+{-| Before a variable changes, write its value into every formula that uses it, so none go stale
+-}
+unbind : Name -> Internals -> Internals
+unbind var calc =
+    case Dict.get (nameToString var) calc.variables of
+        Just old ->
+            let
+                fix value =
+                    { value | expr = substitute var old.number value.expr }
+            in
+            { stack = List.map fix calc.stack, variables = Dict.map (always fix) calc.variables }
+
+        Nothing ->
+            calc
+
+
+substitute : Name -> Float -> Expr -> Expr
+substitute var number =
+    let
+        go expr =
+            case expr of
+                Variable other ->
+                    if other == var then
+                        Number number
+
+                    else
+                        expr
+
+                Number _ ->
+                    expr
+
+                Neg inner ->
+                    Neg (go inner)
+
+                Apply operator a b ->
+                    Apply operator (go a) (go b)
+    in
+    go
+
+
+calculate : Operator -> Value -> Value -> Result Error Value
 calculate operator a b =
+    let
+        result number =
+            Ok (Value number (Apply operator a.expr b.expr))
+    in
     case operator of
         Add ->
-            Ok (a + b)
+            result (a.number + b.number)
 
         Subtract ->
-            Ok (a - b)
+            result (a.number - b.number)
 
         Multiply ->
-            Ok (a * b)
+            result (a.number * b.number)
 
         Divide ->
-            if b == 0 then
+            if b.number == 0 then
                 Err DivisionByZero
 
             else
-                Ok (a / b)
+                result (a.number / b.number)
 
 
 {-| How many values an instruction pops
