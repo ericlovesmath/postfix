@@ -48,9 +48,11 @@ variables (Calc calc) =
 type Instruction
     = Push Float
     | Binary Operator
+    | Negate
     | Dup
     | Drop
     | Swap
+    | Clear
     | Store String
     | Recall String
 
@@ -81,6 +83,12 @@ step instruction (Calc calc) =
 
         ( Binary operator, b :: a :: rest ) ->
             calculate operator a b |> Result.andThen (push rest)
+
+        ( Negate, top :: rest ) ->
+            set (negate top :: rest)
+
+        ( Clear, _ ) ->
+            set []
 
         ( Dup, top :: rest ) ->
             set (top :: top :: rest)
@@ -138,6 +146,12 @@ arity instruction =
         Recall _ ->
             0
 
+        Clear ->
+            0
+
+        Negate ->
+            1
+
         Dup ->
             1
 
@@ -182,7 +196,7 @@ errorToString : Error -> String
 errorToString error =
     case error of
         StackUnderflow { needed, had } ->
-            "needs " ++ String.fromInt needed ++ " values, have " ++ String.fromInt had
+            "not enough values: needs " ++ String.fromInt needed ++ ", have " ++ String.fromInt had
 
         DivisionByZero ->
             "division by zero"

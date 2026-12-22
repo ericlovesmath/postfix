@@ -55,9 +55,12 @@ examples =
         , gives [ 3 ] [ Push 5, Push 2, Binary Subtract ]
         , gives [ 42 ] [ Push 6, Push 7, Binary Multiply ]
         , gives [ 0.25 ] [ Push 1, Push 4, Binary Divide ]
+        , gives [ -5 ] [ Push 5, Negate ]
         , gives [ 5, 5 ] [ Push 5, Dup ]
         , gives [ 1 ] [ Push 1, Push 2, Drop ]
         , gives [ 1, 2 ] [ Push 1, Push 2, Swap ]
+        , gives [] [ Push 1, Push 2, Clear ]
+        , gives [ 5 ] [ Push 5, Store "x", Push 1, Clear, Recall "x" ]
         , gives [ 25 ] [ Push 5, Store "x", Recall "x", Recall "x", Binary Multiply ]
         , gives [ 2 ] [ Push 1, Store "x", Push 2, Store "x", Recall "x" ]
         ]
@@ -68,6 +71,7 @@ errors =
     describe "errors"
         [ fails (StackUnderflow { needed = 2, had = 0 }) [ Binary Add ]
         , fails (StackUnderflow { needed = 2, had = 1 }) [ Push 1, Swap ]
+        , fails (StackUnderflow { needed = 1, had = 0 }) [ Negate ]
         , fails (StackUnderflow { needed = 1, had = 0 }) [ Dup ]
         , fails (StackUnderflow { needed = 1, had = 0 }) [ Drop ]
         , fails (StackUnderflow { needed = 1, had = 0 }) [ Store "x" ]
@@ -96,7 +100,7 @@ program =
         Fuzz.frequency
             [ ( 2, Fuzz.map Push Fuzz.niceFloat )
             , ( 1, Fuzz.oneOfValues [ Binary Add, Binary Subtract, Binary Multiply, Binary Divide ] )
-            , ( 1, Fuzz.oneOfValues [ Dup, Drop, Swap, Store "x", Recall "x", Store "y", Recall "y" ] )
+            , ( 1, Fuzz.oneOfValues [ Negate, Dup, Drop, Swap, Store "x", Recall "x", Store "y", Recall "y" ] )
             ]
 
 
