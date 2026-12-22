@@ -2,9 +2,10 @@
 
 A small RPN calculator with named variables as a PWA in Elm
 
-![Splitting a bill](docs/screenshot.png)
+<img src="docs/screenshot.png" alt="Splitting an itemized bill" width="300">
 
-Example: Splitting a bill with tip three ways
+Example: Splitting an itemized bill three ways, with a shared appetizer `s`,
+tax `t` and tip `p`.
 
 ## Building
 
