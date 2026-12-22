@@ -1,13 +1,21 @@
 # Postfix
 
-A small RPN calculator with named variables as a PWA in Elm
+A small RPN calculator with named variables, built in Elm as an installable web app.
+
+Try it [here](https://postfix-calc.vercel.app/)!
 
 <img src="docs/screenshot.png" alt="Splitting an itemized bill" width="300">
 
-Example: Splitting an itemized bill three ways, with a shared appetizer `s`,
-tax `t` and tip `p`.
+## Features
 
-## Building
+- Minimal RPN entry
+- Named variables
+- Stored formulas and history
+- Undo history
+- Offline cache
+- Keyboard support on desktop, gestures on mobile
+
+## Development
 
 ```sh
 nix develop
@@ -17,3 +25,7 @@ make format
 make build
 make serve
 ```
+
+## License
+
+MIT
