@@ -53,6 +53,11 @@ recall =
     name >> Recall
 
 
+forget : String -> Instruction
+forget =
+    name >> Forget
+
+
 gives : List Float -> List Instruction -> Test
 gives expected instructions =
     test (Debug.toString instructions) <|
@@ -104,6 +109,8 @@ errors =
         , fails TooLarge [ Push (1 / 0) ]
         , fails TooLarge [ Push (0 / 0) ]
         , fails UndefinedVariable [ recall "x" ]
+        , fails UndefinedVariable [ Push 1, store "x", forget "x", recall "x" ]
+        , fails UndefinedVariable [ forget "x" ]
         ]
 
 
@@ -115,10 +122,12 @@ names : Test
 names =
     let
         valid string =
-            test (Debug.toString string) <| \_ -> Calc.name string |> Maybe.map Calc.nameToString |> Expect.equal (Just string)
+            test (Debug.toString string) <|
+                \_ -> Calc.name string |> Maybe.map Calc.nameToString |> Expect.equal (Just string)
 
         invalid string =
-            test (Debug.toString string) <| \_ -> Calc.name string |> Expect.equal Nothing
+            test (Debug.toString string) <|
+                \_ -> Calc.name string |> Expect.equal Nothing
     in
     describe "names"
         [ valid "x"
@@ -127,6 +136,13 @@ names =
         , invalid "3x"
         , invalid "a b"
         , invalid "_x"
+        , test "letters are a to z, all valid" <|
+            \_ ->
+                Calc.letters
+                    |> List.filterMap (Calc.nameToString >> Calc.name)
+                    |> List.map Calc.nameToString
+                    |> String.concat
+                    |> Expect.equal "abcdefghijklmnopqrstuvwxyz"
         ]
 
 
@@ -142,7 +158,7 @@ program =
         Fuzz.frequency
             [ ( 2, Fuzz.map Push Fuzz.niceFloat )
             , ( 1, Fuzz.oneOfValues [ Binary Add, Binary Subtract, Binary Multiply, Binary Divide ] )
-            , ( 1, Fuzz.oneOfValues [ Negate, Dup, Drop, Swap, store "x", recall "x", store "y", recall "y" ] )
+            , ( 1, Fuzz.oneOfValues [ Negate, Dup, Drop, Swap, store "x", recall "x", forget "x", store "y", recall "y" ] )
             ]
 
 
@@ -170,12 +186,16 @@ properties =
 
                     Err _ ->
                         Expect.pass
-        , fuzz2 program Fuzz.niceFloat "x >x sets x and nothing else" <|
+        , fuzz2 program Fuzz.niceFloat "storing x sets x and nothing else" <|
             \p x ->
                 variables (p ++ [ Push x, store "x" ])
                     |> Expect.equal (variables p |> Result.map (Dict.insert "x" x))
-        , fuzz2 program Fuzz.niceFloat "x >x leaves the stack alone" <|
+        , fuzz2 program Fuzz.niceFloat "storing then forgetting x removes x and nothing else" <|
+            \p x ->
+                variables (p ++ [ Push x, store "x", forget "x" ])
+                    |> Expect.equal (variables p |> Result.map (Dict.remove "x"))
+        , fuzz2 program Fuzz.niceFloat "pushing then storing leaves the stack alone" <|
             \p x -> sameStack p [ Push x, store "x" ] []
-        , fuzz2 program Fuzz.niceFloat "x >v v is x" <|
+        , fuzz2 program Fuzz.niceFloat "recalling gives back what was stored" <|
             \p x -> sameStack p [ Push x, store "v", recall "v" ] [ Push x ]
         ]
