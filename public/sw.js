@@ -2,13 +2,21 @@ const CACHE = "postfix";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(["./", "style.css", "elm.js", "manifest.json", "icon.png"])),
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(["./", "style.css", "elm.js", "manifest.json", "icon.png", "icon-192.png"])),
   );
 });
 
-self.addEventListener("fetch", (event) => event.respondWith(respond(event.request)));
+// Answer from the cache straight away, so a slow network never holds up opening the app,
+// and fetch a fresh copy in the background for next time.
+self.addEventListener("fetch", (event) => {
+  const fresh = refresh(event.request);
+  event.waitUntil(fresh);
+  event.respondWith(caches.match(event.request).then((cached) => cached || fresh));
+});
 
-async function respond(request) {
+async function refresh(request) {
   try {
     const response = await fetch(request, { cache: "no-cache" });
     if (response.ok) {
@@ -17,6 +25,6 @@ async function respond(request) {
     }
     return response;
   } catch {
-    return caches.match(request);
+    return Response.error();
   }
 }
