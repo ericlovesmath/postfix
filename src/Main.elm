@@ -55,8 +55,8 @@ init =
 
 load : Encode.Value -> Model
 load saved =
-    Codec.decodeValue Calc.codec saved
-        |> Result.map (\calc -> { init | calc = History.init calc })
+    Codec.decodeValue (History.codec Calc.codec) saved
+        |> Result.map (\calc -> { init | calc = calc })
         |> Result.withDefault init
 
 
@@ -96,7 +96,7 @@ update msg model =
                 next =
                     step msg model
             in
-            ( next, save (Codec.encodeToValue Calc.codec (History.current next.calc)) )
+            ( next, save (Codec.encodeToValue (History.codec Calc.codec) next.calc) )
 
 
 step : Msg -> Model -> Model

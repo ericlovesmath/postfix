@@ -188,12 +188,17 @@ keyboard =
 loading : Test
 loading =
     let
-        saved =
-            calc [ digit 4, digit 2, Enter, digit 1, Show Storing, Pressed (Store x) ]
+        reload keys =
+            load (Codec.encodeToValue (History.codec Calc.codec) (after keys).calc)
+
+        storeX =
+            [ digit 4, Enter, digit 1, Show Storing, Pressed (Store x) ]
     in
     describe "loading"
         [ test "starts from what was saved" <|
-            \_ -> load (Codec.encodeToValue Calc.codec saved) |> .calc |> History.current |> Expect.equal saved
+            \_ -> reload storeX |> .calc |> Expect.equal (after storeX).calc
+        , test "can still undo what came before" <|
+            \_ -> reload [ digit 2, Enter, digit 3, Enter ] |> update Undo |> Tuple.first |> .calc |> History.current |> Calc.stack |> List.map .number |> Expect.equal [ 2 ]
         , test "starts afresh when nothing was saved" <|
             \_ -> load Encode.null |> .calc |> History.current |> Expect.equal Calc.empty
         ]

@@ -1,7 +1,9 @@
-module History exposing (History, current, init, push, undo)
+module History exposing (History, codec, current, init, push, undo)
 
-{-| A value and its earlier versions, to undo back through.
+{-| A value and up to 100 earlier versions, to undo back through.
 -}
+
+import Codec exposing (Codec)
 
 
 type History a
@@ -20,7 +22,7 @@ current (History value _) =
 
 push : a -> History a -> History a
 push value (History old older) =
-    History value (old :: older)
+    History value (List.take 100 (old :: older))
 
 
 undo : History a -> History a
@@ -31,3 +33,11 @@ undo history =
 
         History _ [] ->
             history
+
+
+codec : Codec a -> Codec (History a)
+codec value =
+    Codec.object History
+        |> Codec.field "current" current value
+        |> Codec.field "older" (\(History _ older) -> older) (Codec.list value)
+        |> Codec.buildObject
