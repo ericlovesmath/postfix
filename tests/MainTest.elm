@@ -3,13 +3,14 @@ module MainTest exposing (suite)
 import Calc exposing (Error(..), Instruction(..), Name, Operator(..))
 import Entry exposing (Input(..))
 import Expect
+import Fuzz exposing (Fuzzer)
 import Main exposing (Keypad(..), Model, Msg(..), init, update)
-import Test exposing (Test, describe, test)
+import Test exposing (Test, describe, fuzz2, test)
 
 
 suite : Test
 suite =
-    describe "Main" [ typed, untyped, errors, variables ]
+    describe "Main" [ typed, untyped, errors, variables, undo ]
 
 
 
@@ -114,4 +115,35 @@ variables =
             \_ -> stored (storeX ++ [ Show Forgetting, Pressed (Forget x) ]) |> Expect.equal []
         , test "tapping a variable recalls it" <|
             \_ -> stack (storeX ++ [ Pressed (Recall x) ]) |> Expect.equal [ 42 ]
+        ]
+
+
+anyKey : Fuzzer Msg
+anyKey =
+    Fuzz.oneOfValues ([ digit 1, Enter, Delete, ChangeSign, Undo ] ++ List.map Pressed [ Binary Add, Swap, Store x, Recall x, Forget x ])
+
+
+undo : Test
+undo =
+    let
+        calc keys =
+            ( stack keys, stored keys )
+
+        steps =
+            after >> .history >> List.length
+    in
+    describe "undo"
+        [ test "UNDO twice goes back two keys" <|
+            \_ -> stack [ digit 2, Enter, Enter, Enter, Undo, Undo ] |> Expect.equal [ 2 ]
+        , test "UNDO keeps the typed number" <|
+            \_ -> entry [ digit 2, Enter, digit 3, Undo ] |> Expect.equal (Just "3")
+        , test "UNDO with nothing to undo changes nothing" <|
+            \_ -> after [ Undo ] |> Expect.equal init
+        , fuzz2 (Fuzz.list anyKey) anyKey "UNDO after a key that worked undoes just that key" <|
+            \keys next ->
+                if steps (keys ++ [ next ]) > steps keys then
+                    calc (keys ++ [ next, Undo ]) |> Expect.equal (calc keys)
+
+                else
+                    Expect.pass
         ]

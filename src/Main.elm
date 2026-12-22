@@ -20,6 +20,7 @@ main =
 
 type alias Model =
     { calc : Calc
+    , history : List Calc
     , entry : Maybe Entry
     , error : Maybe Calc.Error
     , keypad : Keypad
@@ -36,7 +37,7 @@ type Keypad
 
 init : Model
 init =
-    { calc = Calc.empty, entry = Nothing, error = Nothing, keypad = Numbers }
+    { calc = Calc.empty, history = [], entry = Nothing, error = Nothing, keypad = Numbers }
 
 
 
@@ -50,6 +51,7 @@ type Msg
     | Enter
     | Pressed Instruction
     | Show Keypad
+    | Undo
 
 
 update : Msg -> Model -> Model
@@ -82,6 +84,9 @@ update msg model =
         ( Show keypad, _ ) ->
             { model | keypad = keypad }
 
+        ( Undo, _ ) ->
+            undo model
+
 
 edit : Maybe Entry -> Model -> Model
 edit entry model =
@@ -92,10 +97,20 @@ run : List Instruction -> Model -> Model
 run instructions model =
     case Calc.run (pending model.entry ++ instructions) model.calc of
         Ok calc ->
-            { model | calc = calc, entry = Nothing, error = Nothing }
+            { model | calc = calc, history = model.calc :: model.history, entry = Nothing, error = Nothing }
 
         Err error ->
             { model | error = Just error }
+
+
+undo : Model -> Model
+undo model =
+    case model.history of
+        previous :: older ->
+            { model | calc = previous, history = older, error = Nothing }
+
+        [] ->
+            model
 
 
 pending : Maybe Entry -> List Instruction
@@ -174,7 +189,7 @@ numbers =
     , [ digit 4, digit 5, digit 6, operator "×" Multiply ]
     , [ digit 1, digit 2, digit 3, operator "−" Subtract ]
     , [ digit 0, key Number "." (Typed Point), key Number "±" ChangeSign, operator "+" Add ]
-    , [ command "DEL" Delete, key Operation "ENTER" Enter ]
+    , [ command "DEL" Delete, command "UNDO" Undo, key Operation "ENTER" Enter ]
     ]
 
 
