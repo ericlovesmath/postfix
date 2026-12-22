@@ -8,8 +8,6 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Answer from the cache straight away, so a slow network never holds up opening the app,
-// and fetch a fresh copy in the background for next time.
 self.addEventListener("fetch", (event) => {
   const fresh = refresh(event.request);
   event.waitUntil(fresh);

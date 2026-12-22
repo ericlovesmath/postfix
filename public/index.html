@@ -15,11 +15,19 @@
     <div id="app"></div>
     <script src="elm.js"></script>
     <script>
-      Elm.Main.init({ node: document.getElementById("app") });
+      let saved = null;
+      try {
+        saved = JSON.parse(localStorage.getItem("postfix"));
+      } catch {}
+      const app = Elm.Main.init({ node: document.getElementById("app"), flags: saved });
+      app.ports.save.subscribe((calc) => {
+        try {
+          localStorage.setItem("postfix", JSON.stringify(calc));
+        } catch {}
+      });
       navigator.serviceWorker?.register("sw.js");
       // iOS only shows :active on pressed keys when something listens for touches.
       document.addEventListener("touchstart", () => {}, { passive: true });
-      // Keep clicked keys unfocused, so a typed Enter isn't also a click on the last key.
       document.addEventListener("click", (e) => e.target.closest?.("button")?.blur());
     </script>
   </body>
