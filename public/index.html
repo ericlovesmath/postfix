@@ -27,6 +27,7 @@
       });
       app.ports.copy.subscribe((text) => navigator.clipboard?.writeText(text).catch(() => {}));
       navigator.serviceWorker?.register("sw.js");
+      navigator.serviceWorker?.addEventListener("message", () => location.reload(), { once: true });
       // iOS only shows :active on pressed keys when something listens for touches.
       document.addEventListener("touchstart", () => {}, { passive: true });
       document.addEventListener("click", (e) => e.target.closest?.("button")?.blur());

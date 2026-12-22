@@ -1,6 +1,7 @@
 const CACHE = "postfix";
 
 self.addEventListener("install", (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches
       .open(CACHE)
@@ -9,17 +10,24 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  const fresh = refresh(event.request);
+  const cached = caches.match(event.request);
+  const fresh = refresh(event.request, cached);
   event.waitUntil(fresh);
-  event.respondWith(caches.match(event.request).then((cached) => cached || fresh));
+  event.respondWith(cached.then((response) => response || fresh));
 });
 
-async function refresh(request) {
+const version = (response) => response.headers.get("etag") ?? response.headers.get("last-modified");
+
+async function refresh(request, cached) {
   try {
     const response = await fetch(request, { cache: "no-cache" });
     if (response.ok) {
+      const old = await cached;
       const cache = await caches.open(CACHE);
       await cache.put(request, response.clone());
+      if (old && version(old) !== version(response)) {
+        for (const client of await self.clients.matchAll()) client.postMessage("updated");
+      }
     }
     return response;
   } catch {
