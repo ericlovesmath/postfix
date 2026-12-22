@@ -1,6 +1,10 @@
 # Postfix
 
-A small RPN calculator with named variables as a PWA, mobile friendly.
+A small RPN calculator with named variables as a PWA in Elm
+
+![Splitting a bill](docs/screenshot.png)
+
+Example: Splitting a bill with tip three ways
 
 ## Building
 
