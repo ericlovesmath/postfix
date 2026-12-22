@@ -1,6 +1,6 @@
 module Calc exposing
     ( Calc, empty, stack, variables
-    , Name, name, nameToString
+    , Name, name, letters, nameToString
     , Instruction(..), Operator(..), run
     , Error(..), errorToString
     )
@@ -8,7 +8,7 @@ module Calc exposing
 {-| A tiny RPN machine with named variables.
 
 @docs Calc, empty, stack, variables
-@docs Name, name, nameToString
+@docs Name, name, letters, nameToString
 @docs Instruction, Operator, run
 @docs Error, errorToString
 
@@ -72,6 +72,14 @@ isName chars =
             False
 
 
+{-| The names a to z
+-}
+letters : List Name
+letters =
+    List.range (Char.toCode 'a') (Char.toCode 'z')
+        |> List.map (Char.fromCode >> String.fromChar >> Name)
+
+
 nameToString : Name -> String
 nameToString (Name string) =
     string
@@ -91,6 +99,7 @@ type Instruction
     | Clear
     | Store Name
     | Recall Name
+    | Forget Name
 
 
 type Operator
@@ -150,6 +159,13 @@ step instruction (Calc calc) =
                 |> Result.fromMaybe UndefinedVariable
                 |> Result.andThen (push values)
 
+        ( Forget (Name key), _ ) ->
+            if Dict.member key calc.variables then
+                Ok (Calc { calc | variables = Dict.remove key calc.variables })
+
+            else
+                Err UndefinedVariable
+
         ( _, values ) ->
             Err (StackUnderflow { needed = arity instruction, had = List.length values })
 
@@ -183,6 +199,9 @@ arity instruction =
             0
 
         Recall _ ->
+            0
+
+        Forget _ ->
             0
 
         Clear ->
