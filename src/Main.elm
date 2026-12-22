@@ -4,7 +4,7 @@ import Browser
 import Calc exposing (Calc, Instruction(..), Operator(..))
 import Entry exposing (Entry, Input(..))
 import Format
-import Html exposing (Html, button, div, text)
+import Html exposing (Html, button, div, hr, main_, output, p, section, text)
 import Html.Events exposing (onClick)
 
 
@@ -100,33 +100,30 @@ pending entry =
 
 view : Model -> Html Msg
 view model =
-    div []
-        [ div [] (stack model)
-        , line Entry.toString model.entry
-        , line Calc.errorToString model.error
+    main_ []
+        [ section [] (stack model)
+        , hr [] []
+        , output [] [ maybeText Entry.toString model.entry ]
+        , p [] [ maybeText Calc.errorToString model.error ]
         , div [] (List.map (div []) keys)
         ]
 
 
-{-| A line of text, blank when there is nothing to show.
--}
-line : (a -> String) -> Maybe a -> Html msg
-line show value =
-    div [] [ text (value |> Maybe.map show |> Maybe.withDefault "") ]
+maybeText : (a -> String) -> Maybe a -> Html msg
+maybeText show value =
+    text (value |> Maybe.map show |> Maybe.withDefault "")
 
 
-{-| Oldest value first, so the top of the stack sits just above the entry.
+{-| Top of the stack first; the stylesheet lays it out bottom-up, just above the entry.
 -}
 stack : Model -> List (Html Msg)
 stack model =
     case ( Calc.stack model.calc, model.entry ) of
         ( [], Nothing ) ->
-            [ text "type a number, then ENTER" ]
+            [ p [] [ text "type a number, then ENTER" ] ]
 
         ( values, _ ) ->
-            values
-                |> List.reverse
-                |> List.map (\value -> div [] [ text (Format.number value) ])
+            List.map (\value -> div [] [ text (Format.number value) ]) values
 
 
 {-| The keypad, row by row.
