@@ -34,15 +34,17 @@ body {
   user-select: none;
 }
 
+/* fixed to the screen's edges: 100dvh comes up short in iOS home-screen apps */
 main {
+  position: fixed;
+  inset: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  height: 100dvh;
   max-width: 28rem;
   margin: auto;
-  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(0.5rem, env(safe-area-inset-bottom) - 1.25rem);
 }
 
 hr {
