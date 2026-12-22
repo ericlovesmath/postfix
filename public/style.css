@@ -64,6 +64,10 @@ p {
   text-align: right;
 }
 
+li:active span {
+  color: var(--dim);
+}
+
 /* display: variables pinned to the top, the stack growing up from the entry */
 
 section {

@@ -23,7 +23,7 @@ suite =
 
 after : List Msg -> Model
 after =
-    List.foldl update init
+    List.foldl (\msg -> update msg >> Tuple.first) init
 
 
 calc : List Msg -> Calc
@@ -178,6 +178,8 @@ keyboard =
             \_ -> typing [ digit 1, Show Storing, Pressed (Store x) ] "x" |> Expect.equal (Just (Pressed (Recall x)))
         , test "Shift and a variable's letter forgets it" <|
             \_ -> typing [ digit 1, Show Storing, Pressed (Store x) ] "X" |> Expect.equal (Just (Pressed (Forget x)))
+        , test "⌘C copies the top of the stack" <|
+            \_ -> typing [ digit 4, Enter, digit 2, Enter ] "⌘c" |> Expect.equal (Just (Copy 2))
         , test "an unset letter does nothing" <|
             \_ -> typing [] "x" |> Expect.equal Nothing
         ]

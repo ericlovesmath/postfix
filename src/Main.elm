@@ -16,7 +16,7 @@ main : Program Encode.Value Model Msg
 main =
     Browser.element
         { init = \saved -> ( load saved, Cmd.none )
-        , update = \msg model -> saving (update msg model)
+        , update = update
         , view = view
         , subscriptions = subscriptions
         }
@@ -25,9 +25,7 @@ main =
 port save : Encode.Value -> Cmd msg
 
 
-saving : Model -> ( Model, Cmd Msg )
-saving model =
-    ( model, save (Codec.encodeToValue Calc.codec (History.current model.calc)) )
+port copy : String -> Cmd msg
 
 
 
@@ -76,10 +74,33 @@ type Msg
     | Undo
     | Touched Float
     | Lifted (Gesture Msg) Float
+    | Copy Float
 
 
-update : Msg -> Model -> Model
+update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
+    case msg of
+        Lifted gesture x ->
+            case Maybe.andThen (\start -> Gesture.decide gesture start x) model.touch of
+                Just next ->
+                    update next { model | touch = Nothing }
+
+                Nothing ->
+                    ( { model | touch = Nothing }, Cmd.none )
+
+        Copy number ->
+            ( model, copy (Format.number number) )
+
+        _ ->
+            let
+                next =
+                    step msg model
+            in
+            ( next, save (Codec.encodeToValue Calc.codec (History.current next.calc)) )
+
+
+step : Msg -> Model -> Model
+step msg model =
     case ( msg, model.entry ) of
         ( Typed input, entry ) ->
             edit (Just (Entry.add input entry)) model
@@ -114,13 +135,8 @@ update msg model =
         ( Touched x, _ ) ->
             { model | touch = Just x }
 
-        ( Lifted gesture x, _ ) ->
-            case Maybe.andThen (\start -> Gesture.decide gesture start x) model.touch of
-                Just next ->
-                    update next { model | touch = Nothing }
-
-                Nothing ->
-                    { model | touch = Nothing }
+        _ ->
+            model
 
 
 edit : Maybe Entry -> Model -> Model
@@ -158,6 +174,7 @@ shortcuts model =
     in
     List.map Key.shortcutFor (List.concat (keys model.keypad))
         ++ List.concatMap recallOrForget (Calc.variables (History.current model.calc))
+        ++ List.map (\top -> ( "⌘c", Copy top.number )) (List.take 1 (Calc.stack (History.current model.calc)))
 
 
 
@@ -201,7 +218,7 @@ variable ( name, value ) =
 -}
 stack : List Value -> Html Msg
 stack =
-    List.map (line >> li []) >> ol (swipe deleting)
+    List.map (\value -> li (swipe { deleting | tap = Just (Copy value.number) }) (line value)) >> ol []
 
 
 {-| A formula and its value

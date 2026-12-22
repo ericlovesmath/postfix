@@ -25,6 +25,7 @@
           localStorage.setItem("postfix", JSON.stringify(calc));
         } catch {}
       });
+      app.ports.copy.subscribe((text) => navigator.clipboard?.writeText(text).catch(() => {}));
       navigator.serviceWorker?.register("sw.js");
       // iOS only shows :active on pressed keys when something listens for touches.
       document.addEventListener("touchstart", () => {}, { passive: true });
