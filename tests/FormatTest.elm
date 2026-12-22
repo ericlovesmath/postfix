@@ -11,10 +11,6 @@ suite =
     describe "Format.number" [ examples, properties ]
 
 
-
--- EXAMPLES
-
-
 examples : Test
 examples =
     let
@@ -31,10 +27,6 @@ examples =
         , shows "1.23456789012e-7" 1.23456789012e-7
         , shows "1e+21" 1.0e21
         ]
-
-
-
--- PROPERTIES
 
 
 properties : Test
