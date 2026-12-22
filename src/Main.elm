@@ -5,6 +5,7 @@ import Calc exposing (Calc, Instruction(..), Name, Operator(..))
 import Entry exposing (Entry, Input(..))
 import Format
 import Html exposing (Html, aside, button, div, hr, li, main_, ol, output, p, section, text)
+import Html.Attributes exposing (class)
 import Html.Events exposing (onClick)
 
 
@@ -131,18 +132,14 @@ variables =
 
 variable : ( Name, Float ) -> Html Msg
 variable ( name, value ) =
-    key (Calc.nameToString name ++ " = " ++ Format.number value) (Pressed (Recall name))
+    key Number (Calc.nameToString name ++ " = " ++ Format.number value) (Pressed (Recall name))
 
 
 {-| Top of the stack first; the stylesheet lays it out bottom-up, just above the entry.
 -}
 stack : List Float -> Html Msg
-stack values =
-    if List.isEmpty values then
-        p [] [ text "type a number, then ENTER" ]
-
-    else
-        ol [] (List.map (\value -> li [] [ text (Format.number value) ]) values)
+stack =
+    List.map (\value -> li [] [ text (Format.number value) ]) >> ol []
 
 
 {-| The keypad, row by row.
@@ -164,17 +161,20 @@ numbers : List (List (Html Msg))
 numbers =
     let
         digit n =
-            key (String.fromInt n) (Typed (Digit n))
+            key Number (String.fromInt n) (Typed (Digit n))
 
         operator label op =
-            key label (Pressed (Binary op))
+            key Operation label (Pressed (Binary op))
+
+        command =
+            key Command
     in
-    [ [ key "STO" (Show Storing), key "PURGE" (Show Forgetting), key "CLR" (Pressed Clear), key "SWAP" (Pressed Swap) ]
+    [ [ command "STO" (Show Storing), command "PURGE" (Show Forgetting), command "CLR" (Pressed Clear), command "SWAP" (Pressed Swap) ]
     , [ digit 7, digit 8, digit 9, operator "÷" Divide ]
     , [ digit 4, digit 5, digit 6, operator "×" Multiply ]
     , [ digit 1, digit 2, digit 3, operator "−" Subtract ]
-    , [ digit 0, key "." (Typed Point), key "±" ChangeSign, operator "+" Add ]
-    , [ key "DEL" Delete, key "ENTER" Enter ]
+    , [ digit 0, key Number "." (Typed Point), key Number "±" ChangeSign, operator "+" Add ]
+    , [ command "DEL" Delete, key Operation "ENTER" Enter ]
     ]
 
 
@@ -182,11 +182,36 @@ letters : (Name -> Instruction) -> List (List (Html Msg))
 letters instruction =
     let
         letter name =
-            key (Calc.nameToString name) (Pressed (instruction name))
+            key Number (Calc.nameToString name) (Pressed (instruction name))
     in
-    [ List.map letter Calc.letters ++ [ key "CANCEL" (Show Numbers) ] ]
+    [ List.map letter Calc.letters ++ [ key Command "CANCEL" (Show Numbers) ] ]
 
 
-key : String -> Msg -> Html Msg
-key label msg =
-    button [ onClick msg ] [ text label ]
+
+-- KEYS
+
+
+{-| CSS Role
+-}
+type Role
+    = Number
+    | Operation
+    | Command
+
+
+key : Role -> String -> Msg -> Html Msg
+key role label msg =
+    button [ class (roleToString role), onClick msg ] [ text label ]
+
+
+roleToString : Role -> String
+roleToString role =
+    case role of
+        Number ->
+            "number"
+
+        Operation ->
+            "operation"
+
+        Command ->
+            "command"
