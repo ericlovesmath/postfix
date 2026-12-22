@@ -1,13 +1,15 @@
 module Calc exposing
     ( Calc, empty, stack, variables
-    , Instruction(..), Operator(..), step
+    , Name, name, nameToString
+    , Instruction(..), Operator(..), run
     , Error(..), errorToString
     )
 
 {-| A tiny RPN machine with named variables.
 
 @docs Calc, empty, stack, variables
-@docs Instruction, Operator, step
+@docs Name, name, nameToString
+@docs Instruction, Operator, run
 @docs Error, errorToString
 
 -}
@@ -36,9 +38,43 @@ stack (Calc calc) =
     calc.stack
 
 
-variables : Calc -> Dict String Float
+variables : Calc -> List ( Name, Float )
 variables (Calc calc) =
-    calc.variables
+    Dict.toList calc.variables |> List.map (Tuple.mapFirst Name)
+
+
+
+-- NAMES
+
+
+{-| A valid variable name
+-}
+type Name
+    = Name String
+
+
+name : String -> Maybe Name
+name string =
+    if isName (String.toList string) then
+        Just (Name string)
+
+    else
+        Nothing
+
+
+isName : List Char -> Bool
+isName chars =
+    case chars of
+        first :: rest ->
+            Char.isAlpha first && List.all (\char -> Char.isAlphaNum char || char == '_') rest
+
+        [] ->
+            False
+
+
+nameToString : Name -> String
+nameToString (Name string) =
+    string
 
 
 
@@ -53,8 +89,8 @@ type Instruction
     | Drop
     | Swap
     | Clear
-    | Store String
-    | Recall String
+    | Store Name
+    | Recall Name
 
 
 type Operator
@@ -62,6 +98,13 @@ type Operator
     | Subtract
     | Multiply
     | Divide
+
+
+{-| Run instructions in order
+-}
+run : List Instruction -> Calc -> Result Error Calc
+run instructions calc =
+    List.foldl (step >> Result.andThen) (Ok calc) instructions
 
 
 step : Instruction -> Calc -> Result Error Calc
@@ -99,15 +142,11 @@ step instruction (Calc calc) =
         ( Swap, b :: a :: rest ) ->
             set (a :: b :: rest)
 
-        ( Store name, top :: rest ) ->
-            if isName name then
-                Ok (Calc { stack = rest, variables = Dict.insert name top calc.variables })
+        ( Store (Name key), top :: rest ) ->
+            Ok (Calc { stack = rest, variables = Dict.insert key top calc.variables })
 
-            else
-                Err InvalidName
-
-        ( Recall name, values ) ->
-            Dict.get name calc.variables
+        ( Recall (Name key), values ) ->
+            Dict.get key calc.variables
                 |> Result.fromMaybe UndefinedVariable
                 |> Result.andThen (push values)
 
@@ -168,18 +207,6 @@ arity instruction =
             2
 
 
-{-| Check for valid identifier
--}
-isName : String -> Bool
-isName name =
-    case String.uncons name of
-        Just ( first, rest ) ->
-            Char.isAlpha first && String.all (\char -> Char.isAlphaNum char || char == '_') rest
-
-        Nothing ->
-            False
-
-
 
 -- ERRORS
 
@@ -189,7 +216,6 @@ type Error
     | DivisionByZero
     | TooLarge
     | UndefinedVariable
-    | InvalidName
 
 
 errorToString : Error -> String
@@ -206,6 +232,3 @@ errorToString error =
 
         UndefinedVariable ->
             "undefined variable"
-
-        InvalidName ->
-            "invalid variable name"
