@@ -19,6 +19,8 @@
       navigator.serviceWorker?.register("sw.js");
       // iOS only shows :active on pressed keys when something listens for touches.
       document.addEventListener("touchstart", () => {}, { passive: true });
+      // Keep clicked keys unfocused, so a typed Enter isn't also a click on the last key.
+      document.addEventListener("click", (e) => e.target.closest?.("button")?.blur());
     </script>
   </body>
 </html>

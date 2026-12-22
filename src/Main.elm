@@ -1,4 +1,4 @@
-module Main exposing (Keypad(..), Model, Msg(..), init, main, update)
+module Main exposing (Keypad(..), Model, Msg(..), init, main, shortcuts, update)
 
 import Browser
 import Calc exposing (Calc, Instruction(..), Name, Operator(..), Value)
@@ -7,12 +7,17 @@ import Format
 import Gesture exposing (Gesture)
 import History exposing (History)
 import Html exposing (Attribute, Html, aside, button, div, hr, li, main_, ol, output, p, section, small, span, strong, text)
-import Key
+import Key exposing (Key)
 
 
 main : Program () Model Msg
 main =
-    Browser.sandbox { init = init, update = update, view = view }
+    Browser.element
+        { init = \_ -> ( init, Cmd.none )
+        , update = \msg model -> ( update msg model, Cmd.none )
+        , view = view
+        , subscriptions = subscriptions
+        }
 
 
 
@@ -122,6 +127,23 @@ pending =
 
 
 
+-- KEYBOARD
+
+
+subscriptions : Model -> Sub Msg
+subscriptions =
+    shortcuts >> Key.onKeyDown
+
+
+{-| The keys on screen: the keypad's, and a letter to recall each variable.
+-}
+shortcuts : Model -> List ( String, Msg )
+shortcuts model =
+    List.map Key.shortcutFor (List.concat (keys model.keypad))
+        ++ List.map (\( name, _ ) -> ( Calc.nameToString name, Pressed (Recall name) )) (Calc.variables (History.current model.calc))
+
+
+
 -- VIEW
 
 
@@ -136,7 +158,7 @@ view model =
         , hr [] []
         , output (swipe deleting) [ maybeText Entry.toString model.entry ]
         , p [] [ maybeText Calc.errorToString model.error ]
-        , div [] (List.map (div []) (keys model.keypad))
+        , div [] (List.map (List.map Key.view >> div []) (keys model.keypad))
         ]
 
 
@@ -186,7 +208,7 @@ swipe gesture =
 
 {-| The keypad, row by row.
 -}
-keys : Keypad -> List (List (Html Msg))
+keys : Keypad -> List (List (Key Msg))
 keys keypad =
     case keypad of
         Numbers ->
@@ -196,28 +218,32 @@ keys keypad =
             letters
 
 
-numbers : List (List (Html Msg))
+numbers : List (List (Key Msg))
 numbers =
     let
         digit n =
             Key.number (String.fromInt n) (Typed (Digit n))
 
-        operator label op =
-            Key.operation label (Pressed (Binary op))
+        operator label shortcut op =
+            Key.operation label (Pressed (Binary op)) |> Key.shortcut shortcut
     in
-    [ [ Key.command "STO" (Show Storing), Key.command "UNDO" Undo, Key.command "CLR" (Pressed Clear), Key.command "SWAP" (Pressed Swap) ]
-    , [ digit 7, digit 8, digit 9, operator "÷" Divide ]
-    , [ digit 4, digit 5, digit 6, operator "×" Multiply ]
-    , [ digit 1, digit 2, digit 3, operator "−" Subtract ]
-    , [ digit 0, Key.number "." (Typed Point), Key.number "±" ChangeSign, operator "+" Add ]
-    , [ Key.command "DEL" Delete, Key.operation "ENTER" Enter ]
+    [ [ Key.command "STO" (Show Storing) |> Key.shortcut "="
+      , Key.command "UNDO" Undo |> Key.shortcut "⌘z"
+      , Key.command "CLR" (Pressed Clear) |> Key.shortcut "Escape"
+      , Key.command "SWAP" (Pressed Swap) |> Key.shortcut "\\"
+      ]
+    , [ digit 7, digit 8, digit 9, operator "÷" "/" Divide ]
+    , [ digit 4, digit 5, digit 6, operator "×" "*" Multiply ]
+    , [ digit 1, digit 2, digit 3, operator "−" "-" Subtract ]
+    , [ digit 0, Key.number "." (Typed Point), Key.number "±" ChangeSign |> Key.shortcut "~", operator "+" "+" Add ]
+    , [ Key.command "DEL" Delete |> Key.shortcut "Backspace", Key.operation "ENTER" Enter |> Key.shortcut "Enter" ]
     ]
 
 
-letters : List (List (Html Msg))
+letters : List (List (Key Msg))
 letters =
     let
         letter name =
             Key.number (Calc.nameToString name) (Pressed (Store name))
     in
-    [ List.map letter Calc.letters ++ [ Key.command "CANCEL" (Show Numbers) ] ]
+    [ List.map letter Calc.letters ++ [ Key.command "CANCEL" (Show Numbers) |> Key.shortcut "Escape" ] ]

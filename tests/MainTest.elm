@@ -5,13 +5,14 @@ import Entry exposing (Input(..))
 import Expect
 import Fuzz exposing (Fuzzer)
 import History
-import Main exposing (Keypad(..), Model, Msg(..), init, update)
+import Key
+import Main exposing (Keypad(..), Model, Msg(..), init, shortcuts, update)
 import Test exposing (Test, describe, fuzz2, test)
 
 
 suite : Test
 suite =
-    describe "Main" [ typed, untyped, errors, variables, undo, gestures ]
+    describe "Main" [ typed, untyped, errors, variables, undo, gestures, keyboard ]
 
 
 
@@ -157,3 +158,25 @@ gestures : Test
 gestures =
     test "a swipe runs its message" <|
         \_ -> stack [ digit 5, Enter, Touched 100, Lifted { tap = Nothing, left = Delete } 20 ] |> Expect.equal []
+
+
+keyboard : Test
+keyboard =
+    let
+        typing keys key =
+            Key.find (shortcuts (after keys)) key
+    in
+    describe "keyboard"
+        [ test "digits type" <|
+            \_ -> typing [] "7" |> Expect.equal (Just (digit 7))
+        , test "a key's shortcut presses it" <|
+            \_ -> typing [] "*" |> Expect.equal (Just (Pressed (Binary Multiply)))
+        , test "while storing, a letter stores" <|
+            \_ -> typing [ Show Storing ] "x" |> Expect.equal (Just (Pressed (Store x)))
+        , test "while storing, Escape cancels" <|
+            \_ -> typing [ Show Storing ] "Escape" |> Expect.equal (Just (Show Numbers))
+        , test "a variable's letter recalls it" <|
+            \_ -> typing [ digit 1, Show Storing, Pressed (Store x) ] "x" |> Expect.equal (Just (Pressed (Recall x)))
+        , test "an unset letter does nothing" <|
+            \_ -> typing [] "x" |> Expect.equal Nothing
+        ]
