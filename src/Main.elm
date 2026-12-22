@@ -1,23 +1,33 @@
-module Main exposing (Keypad(..), Model, Msg(..), init, main, shortcuts, update)
+port module Main exposing (Keypad(..), Model, Msg(..), init, load, main, shortcuts, update)
 
 import Browser
 import Calc exposing (Calc, Instruction(..), Name, Operator(..), Value)
+import Codec
 import Entry exposing (Entry, Input(..))
 import Format
 import Gesture exposing (Gesture)
 import History exposing (History)
 import Html exposing (Attribute, Html, aside, button, div, hr, li, main_, ol, output, p, section, small, span, strong, text)
+import Json.Encode as Encode
 import Key exposing (Key)
 
 
-main : Program () Model Msg
+main : Program Encode.Value Model Msg
 main =
     Browser.element
-        { init = \_ -> ( init, Cmd.none )
-        , update = \msg model -> ( update msg model, Cmd.none )
+        { init = \saved -> ( load saved, Cmd.none )
+        , update = \msg model -> saving (update msg model)
         , view = view
         , subscriptions = subscriptions
         }
+
+
+port save : Encode.Value -> Cmd msg
+
+
+saving : Model -> ( Model, Cmd Msg )
+saving model =
+    ( model, save (Codec.encodeToValue Calc.codec (History.current model.calc)) )
 
 
 
@@ -43,6 +53,13 @@ type Keypad
 init : Model
 init =
     { calc = History.init Calc.empty, entry = Nothing, error = Nothing, keypad = Numbers, touch = Nothing }
+
+
+load : Encode.Value -> Model
+load saved =
+    Codec.decodeValue Calc.codec saved
+        |> Result.map (\calc -> { init | calc = History.init calc })
+        |> Result.withDefault init
 
 
 
@@ -126,17 +143,11 @@ pending =
     Maybe.map (Entry.toFloat >> Push >> List.singleton) >> Maybe.withDefault []
 
 
-
--- KEYBOARD
-
-
 subscriptions : Model -> Sub Msg
 subscriptions =
     shortcuts >> Key.onKeyDown
 
 
-{-| The keys on screen, and for each variable its letter to recall it, or Shift and its letter to forget it.
--}
 shortcuts : Model -> List ( String, Msg )
 shortcuts model =
     let

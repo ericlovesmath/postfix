@@ -1,18 +1,20 @@
 module MainTest exposing (suite)
 
 import Calc exposing (Calc, Error(..), Instruction(..), Name, Operator(..))
+import Codec
 import Entry exposing (Input(..))
 import Expect
 import Fuzz exposing (Fuzzer)
 import History
+import Json.Encode as Encode
 import Key
-import Main exposing (Keypad(..), Model, Msg(..), init, shortcuts, update)
+import Main exposing (Keypad(..), Model, Msg(..), init, load, shortcuts, update)
 import Test exposing (Test, describe, fuzz2, test)
 
 
 suite : Test
 suite =
-    describe "Main" [ typed, untyped, errors, variables, undo, gestures, keyboard ]
+    describe "Main" [ typed, untyped, errors, variables, undo, gestures, keyboard, loading ]
 
 
 
@@ -133,9 +135,6 @@ running =
 undo : Test
 undo =
     let
-        state keys =
-            ( stack keys, stored keys )
-
         anyKey =
             Fuzz.oneOfValues ([ digit 1, Delete, ChangeSign, Undo ] ++ running)
     in
@@ -147,7 +146,7 @@ undo =
         , fuzz2 (Fuzz.list anyKey) (Fuzz.oneOfValues running) "UNDO after a key that worked undoes just that key" <|
             \keys next ->
                 if (after (keys ++ [ next ])).error == Nothing then
-                    state (keys ++ [ next, Undo ]) |> Expect.equal (state keys)
+                    calc (keys ++ [ next, Undo ]) |> Expect.equal (calc keys)
 
                 else
                     Expect.pass
@@ -181,4 +180,18 @@ keyboard =
             \_ -> typing [ digit 1, Show Storing, Pressed (Store x) ] "X" |> Expect.equal (Just (Pressed (Forget x)))
         , test "an unset letter does nothing" <|
             \_ -> typing [] "x" |> Expect.equal Nothing
+        ]
+
+
+loading : Test
+loading =
+    let
+        saved =
+            calc [ digit 4, digit 2, Enter, digit 1, Show Storing, Pressed (Store x) ]
+    in
+    describe "loading"
+        [ test "starts from what was saved" <|
+            \_ -> load (Codec.encodeToValue Calc.codec saved) |> .calc |> History.current |> Expect.equal saved
+        , test "starts afresh when nothing was saved" <|
+            \_ -> load Encode.null |> .calc |> History.current |> Expect.equal Calc.empty
         ]

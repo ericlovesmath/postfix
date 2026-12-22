@@ -1,7 +1,6 @@
 module Key exposing (Key, command, find, number, onKeyDown, operation, shortcut, shortcutFor, view)
 
-{-| Keypad keys, classed by role for the stylesheet to colour, each with the
-keyboard key that presses it.
+{-| Keypad buttons, classed by role for the stylesheet to colour.
 -}
 
 import Browser.Events
@@ -40,8 +39,6 @@ command =
     key Command
 
 
-{-| By default a key is typed as its label.
--}
 key : Role -> String -> msg -> Key msg
 key role label =
     Key role label label
@@ -57,8 +54,6 @@ shortcutFor k =
     ( k.shortcut, k.msg )
 
 
-{-| Typing a shortcut sends its message. Ctrl and ⌘ are both written ⌘, as in "⌘z".
--}
 onKeyDown : List ( String, msg ) -> Sub msg
 onKeyDown shortcuts =
     Browser.Events.onKeyDown

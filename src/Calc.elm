@@ -4,6 +4,7 @@ module Calc exposing
     , Name, name, letters, nameToString
     , Instruction(..), Operator(..), run
     , Error(..), errorToString
+    , codec
     )
 
 {-| A tiny RPN machine with named variables, where each value keeps the formula that made it.
@@ -13,9 +14,11 @@ module Calc exposing
 @docs Name, name, letters, nameToString
 @docs Instruction, Operator, run
 @docs Error, errorToString
+@docs codec
 
 -}
 
+import Codec exposing (Codec)
 import Dict exposing (Dict)
 
 
@@ -329,3 +332,75 @@ errorToString error =
 
         UndefinedVariable ->
             "undefined variable"
+
+
+codec : Codec Calc
+codec =
+    Codec.object (\values vars -> Calc { stack = values, variables = vars })
+        |> Codec.field "stack" stack (Codec.list valueCodec)
+        |> Codec.field "variables" (\(Calc calc) -> calc.variables) (Codec.dict valueCodec)
+        |> Codec.buildObject
+
+
+valueCodec : Codec Value
+valueCodec =
+    Codec.object Value
+        |> Codec.field "number" .number Codec.float
+        |> Codec.field "expr" .expr exprCodec
+        |> Codec.buildObject
+
+
+exprCodec : Codec Expr
+exprCodec =
+    Codec.recursive
+        (\expr ->
+            Codec.custom
+                (\number variable neg apply value ->
+                    case value of
+                        Number n ->
+                            number n
+
+                        Variable var ->
+                            variable var
+
+                        Neg inner ->
+                            neg inner
+
+                        Apply operator a b ->
+                            apply operator a b
+                )
+                |> Codec.variant1 "Number" Number Codec.float
+                |> Codec.variant1 "Variable" Variable nameCodec
+                |> Codec.variant1 "Neg" Neg expr
+                |> Codec.variant3 "Apply" Apply operatorCodec expr expr
+                |> Codec.buildCustom
+        )
+
+
+nameCodec : Codec Name
+nameCodec =
+    Codec.andThen (name >> Maybe.map Codec.succeed >> Maybe.withDefault (Codec.fail "invalid name")) nameToString Codec.string
+
+
+operatorCodec : Codec Operator
+operatorCodec =
+    Codec.custom
+        (\add subtract multiply divide value ->
+            case value of
+                Add ->
+                    add
+
+                Subtract ->
+                    subtract
+
+                Multiply ->
+                    multiply
+
+                Divide ->
+                    divide
+        )
+        |> Codec.variant0 "Add" Add
+        |> Codec.variant0 "Subtract" Subtract
+        |> Codec.variant0 "Multiply" Multiply
+        |> Codec.variant0 "Divide" Divide
+        |> Codec.buildCustom

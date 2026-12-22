@@ -1,6 +1,7 @@
 module CalcTest exposing (suite)
 
 import Calc exposing (Calc, Error(..), Expr(..), Instruction(..), Name, Operator(..), Value)
+import Codec
 import Dict exposing (Dict)
 import Expect exposing (Expectation)
 import Fuzz exposing (Fuzzer)
@@ -9,7 +10,7 @@ import Test exposing (Test, describe, fuzz, fuzz2, test)
 
 suite : Test
 suite =
-    describe "Calc" [ examples, errors, names, formulas, properties ]
+    describe "Calc" [ examples, errors, names, formulas, properties, saving ]
 
 
 
@@ -296,3 +297,16 @@ properties =
         , fuzz2 program Fuzz.niceFloat "recalling gives back what was stored" <|
             \p x -> sameStack p [ Push x, store "v", recall "v" ] [ Push x ]
         ]
+
+
+saving : Test
+saving =
+    let
+        reload calc =
+            Codec.decodeValue Calc.codec (Codec.encodeToValue Calc.codec calc)
+    in
+    fuzz program "loading what was saved gives it back" <|
+        \p ->
+            run p
+                |> Result.map (\calc -> reload calc |> Expect.equal (Ok calc))
+                |> Result.withDefault Expect.pass
