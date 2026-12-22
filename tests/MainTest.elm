@@ -177,6 +177,8 @@ keyboard =
             \_ -> typing [ Show Storing ] "Escape" |> Expect.equal (Just (Show Numbers))
         , test "a variable's letter recalls it" <|
             \_ -> typing [ digit 1, Show Storing, Pressed (Store x) ] "x" |> Expect.equal (Just (Pressed (Recall x)))
+        , test "Shift and a variable's letter forgets it" <|
+            \_ -> typing [ digit 1, Show Storing, Pressed (Store x) ] "X" |> Expect.equal (Just (Pressed (Forget x)))
         , test "an unset letter does nothing" <|
             \_ -> typing [] "x" |> Expect.equal Nothing
         ]

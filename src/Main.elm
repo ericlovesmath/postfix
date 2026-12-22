@@ -135,12 +135,18 @@ subscriptions =
     shortcuts >> Key.onKeyDown
 
 
-{-| The keys on screen: the keypad's, and a letter to recall each variable.
+{-| The keys on screen, and for each variable its letter to recall it, or Shift and its letter to forget it.
 -}
 shortcuts : Model -> List ( String, Msg )
 shortcuts model =
+    let
+        recallOrForget ( name, _ ) =
+            [ ( Calc.nameToString name, Pressed (Recall name) )
+            , ( String.toUpper (Calc.nameToString name), Pressed (Forget name) )
+            ]
+    in
     List.map Key.shortcutFor (List.concat (keys model.keypad))
-        ++ List.map (\( name, _ ) -> ( Calc.nameToString name, Pressed (Recall name) )) (Calc.variables (History.current model.calc))
+        ++ List.concatMap recallOrForget (Calc.variables (History.current model.calc))
 
 
 
